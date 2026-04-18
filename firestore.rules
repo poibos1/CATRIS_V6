@@ -1,0 +1,119 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // ===============================================================
+    // Assumed Data Model
+    // ===============================================================
+    //
+    // Collection: leaderboard
+    // Document ID: auto-generated
+    // Fields:
+    //   - name: string (required, 1-20 chars) - Player nickname
+    //   - score: number (required, positive) - Game score
+    //   - level: number (optional, positive) - Game level
+    //   - created_at: timestamp (required) - Creation time
+    //
+    // Collection: users
+    // Document ID: uid
+    // Fields:
+    //   - role: string (required) - 'admin' or 'player'
+    //   - email: string (optional, PII) - User email
+    //
+    // Collection: settings
+    // Document ID: maintenance
+    // Fields:
+    //   - enabled: boolean (required) - Maintenance mode toggle
+    //   - type: string (required) - 'full', 'read-only', 'scheduled'
+    //   - message: string (optional) - Maintenance message
+    //   - estimatedEndTime: string (optional) - End time
+    //
+    // ===============================================================
+
+    // ===============================================================
+    // Helper Functions
+    // ===============================================================
+    
+    function isAuthenticated() {
+      return request.auth != null;
+    }
+
+    function isOwner(userId) {
+      return isAuthenticated() && request.auth.uid == userId;
+    }
+
+    function isAdmin() {
+      return isAuthenticated() &&
+        (
+          (exists(/databases/$(database)/documents/users/$(request.auth.uid)) && 
+           get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role == 'admin') ||
+          (request.auth.token.email == "poibos1@gmail.com" && request.auth.token.email_verified == true)
+        );
+    }
+
+    function hasOnlyAllowedFields(fields) {
+      return request.resource.data.keys().hasOnly(fields);
+    }
+
+    function hasRequiredFields(fields) {
+      return request.resource.data.keys().hasAll(fields);
+    }
+
+    // ===============================================================
+    // Domain Validators
+    // ===============================================================
+
+    function isValidLeaderboardEntry(data) {
+      return hasRequiredFields(['name', 'score', 'created_at']) &&
+             hasOnlyAllowedFields(['name', 'score', 'level', 'created_at']) &&
+             data.name is string && data.name.size() >= 1 && data.name.size() <= 30 &&
+             data.score is number && data.score >= 0 &&
+             (!('level' in data) || (data.level is number && data.level >= 0)) &&
+             data.created_at is timestamp;
+    }
+
+    function isValidUser(data) {
+      return hasRequiredFields(['role']) &&
+             hasOnlyAllowedFields(['role', 'email']) &&
+             data.role in ['admin', 'player'] &&
+             (!('email' in data) || (data.email is string && data.email.size() < 100));
+    }
+
+    function isValidMaintenance(data) {
+      return hasRequiredFields(['enabled', 'type']) &&
+             hasOnlyAllowedFields(['enabled', 'type', 'message', 'estimatedEndTime', 'updatedAt', 'updatedBy']) &&
+             data.enabled is bool &&
+             data.type in ['full', 'read-only', 'scheduled'] &&
+             (!('message' in data) || (data.message is string && data.message.size() < 500)) &&
+             (!('estimatedEndTime' in data) || (data.estimatedEndTime is string && data.estimatedEndTime.size() < 100));
+    }
+
+    // ===============================================================
+    // Rules
+    // ===============================================================
+
+    match /leaderboard/{entryId} {
+      allow read: if true;
+      allow create: if isAuthenticated() && isValidLeaderboardEntry(request.resource.data);
+      allow update, delete: if isAdmin();
+    }
+
+    match /users/{userId} {
+      // PII Protection: Only owner or admin can read
+      allow read: if isOwner(userId) || isAdmin();
+      
+      // Prevent self-escalation
+      allow create: if isAuthenticated() && isValidUser(request.resource.data) && 
+                    ((isOwner(userId) && request.resource.data.role == 'player') || isAdmin());
+      
+      allow update: if isAuthenticated() && isValidUser(request.resource.data) && 
+                    ((isOwner(userId) && request.resource.data.role == resource.data.role) || isAdmin());
+      
+      allow delete: if isAdmin();
+    }
+
+    match /settings/maintenance {
+      allow read: if true;
+      allow write: if isAdmin() && isValidMaintenance(request.resource.data);
+    }
+  }
+}

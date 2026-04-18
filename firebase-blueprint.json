@@ -1,0 +1,86 @@
+{
+  "entities": {
+    "LeaderboardEntry": {
+      "title": "Leaderboard Entry",
+      "description": "A record of a player's score and level in the game.",
+      "type": "object",
+      "properties": {
+        "name": {
+          "type": "string",
+          "description": "The player's nickname."
+        },
+        "score": {
+          "type": "integer",
+          "description": "The score achieved."
+        },
+        "level": {
+          "type": "integer",
+          "description": "The level reached."
+        },
+        "created_at": {
+          "type": "string",
+          "format": "date-time",
+          "description": "When the entry was created."
+        }
+      },
+      "required": ["name", "score", "created_at"]
+    },
+    "UserProfile": {
+      "title": "User Profile",
+      "description": "User role and metadata.",
+      "type": "object",
+      "properties": {
+        "role": {
+          "type": "string",
+          "enum": ["admin", "player"],
+          "description": "The user's role."
+        },
+        "email": {
+          "type": "string",
+          "format": "email",
+          "description": "User email (PII)."
+        }
+      },
+      "required": ["role"]
+    },
+    "MaintenanceConfig": {
+      "title": "Maintenance Configuration",
+      "description": "Settings for maintenance mode.",
+      "type": "object",
+      "properties": {
+        "enabled": {
+          "type": "boolean",
+          "description": "Whether maintenance is active."
+        },
+        "type": {
+          "type": "string",
+          "enum": ["full", "read-only", "scheduled"],
+          "description": "Type of maintenance."
+        },
+        "message": {
+          "type": "string",
+          "description": "Maintenance message shown to users."
+        },
+        "estimatedEndTime": {
+          "type": "string",
+          "description": "When maintenance is expected to end."
+        }
+      },
+      "required": ["enabled", "type"]
+    }
+  },
+  "firestore": {
+    "/leaderboard/{entryId}": {
+      "schema": "LeaderboardEntry",
+      "description": "Global leaderboard entries."
+    },
+    "/users/{userId}": {
+      "schema": "UserProfile",
+      "description": "User profiles and roles."
+    },
+    "/settings/maintenance": {
+      "schema": "MaintenanceConfig",
+      "description": "System-wide maintenance settings."
+    }
+  }
+}

@@ -1,0 +1,5 @@
+{
+  "name": "Catris",
+  "description": "A stylish, cat-themed Tetris game with single player and 1:1 real-time battle mode.",
+  "requestFramePermissions": []
+}
